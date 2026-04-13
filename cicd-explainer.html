@@ -1,0 +1,1139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CI/CD Pipeline — Next.js & Vercel · Animated Dataflow</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: #0a0c10;
+  font-family: 'Fira Code', 'Cascadia Code', monospace;
+  color: #c9d1d9;
+  overflow-x: auto;
+  min-height: 100vh;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(48,54,61,0.4) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(48,54,61,0.4) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+#cv {
+  position: absolute;
+  top: 0; left: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+header {
+  text-align: center;
+  padding: 1.6rem 1rem 0.4rem;
+  position: relative;
+  z-index: 10;
+}
+header h1 {
+  font-size: 1rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #58a6ff;
+}
+header h1 .g { color: #3fb950; }
+header h1 .y { color: #d29922; }
+header p {
+  font-size: 0.68rem;
+  color: #484f58;
+  letter-spacing: 0.12em;
+  margin-top: 0.22rem;
+}
+header .hint {
+  font-size: 0.6rem;
+  color: #30363d;
+  letter-spacing: 0.08em;
+  margin-top: 0.35rem;
+}
+header .hint span { color: #484f58; }
+
+/* ── stage ── */
+#stage {
+  position: relative;
+  width: 1200px;
+  height: 1740px;
+  margin: 0 auto;
+  z-index: 5;
+}
+
+/* ── nodes ── */
+.node {
+  position: absolute;
+  width: 220px;
+  border: 1px solid;
+  border-radius: 4px;
+  padding: 0.8rem 1rem;
+  backdrop-filter: blur(6px);
+  transition: transform 0.2s, box-shadow 0.2s, border-color 0.15s;
+  cursor: pointer;
+  z-index: 6;
+  user-select: none;
+}
+.node:hover { transform: translateY(-2px); box-shadow: 0 0 24px var(--glow); }
+.node.selected { transform: translateY(-3px); box-shadow: 0 0 36px var(--glow), 0 0 8px var(--glow); }
+
+.node.env    { --glow:rgba(88,166,255,.6);  background:rgba(22,44,78,.4);   border-color:rgba(88,166,255,.5);  }
+.node.config { --glow:rgba(63,185,80,.55);  background:rgba(16,46,22,.4);   border-color:rgba(63,185,80,.5);   }
+.node.func   { --glow:rgba(210,153,34,.6);  background:rgba(48,36,8,.45);   border-color:rgba(210,153,34,.5);  }
+.node.io     { --glow:rgba(188,140,255,.55);background:rgba(40,22,68,.4);   border-color:rgba(188,140,255,.5); }
+.node.api    { --glow:rgba(255,123,114,.55);background:rgba(68,16,16,.4);   border-color:rgba(255,123,114,.5); }
+.node.out    { --glow:rgba(63,185,80,.6);   background:rgba(10,40,16,.45);  border-color:rgba(63,185,80,.55);  }
+
+.node.selected.env    { border-color: #58a6ff; }
+.node.selected.config { border-color: #3fb950; }
+.node.selected.func   { border-color: #d29922; }
+.node.selected.io     { border-color: #bc8cff; }
+.node.selected.api    { border-color: #ff7b72; }
+.node.selected.out    { border-color: #3fb950; }
+
+.node-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  margin-bottom: 0.42rem;
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+}
+.node.env    .node-title { color:#58a6ff; }
+.node.config .node-title { color:#3fb950; }
+.node.func   .node-title { color:#d29922; }
+.node.io     .node-title { color:#bc8cff; }
+.node.api    .node-title { color:#ff7b72; }
+.node.out    .node-title { color:#3fb950; }
+
+.node-body {
+  font-size: 0.63rem;
+  color: #8b949e;
+  line-height: 1.62;
+}
+.node-body code {
+  color: #e3b341;
+  background: rgba(255,255,255,.05);
+  padding: 0.02rem 0.22rem;
+  border-radius: 2px;
+  font-size: 0.61rem;
+}
+
+.node-click-hint {
+  font-size: 0.55rem;
+  color: #30363d;
+  margin-top: 0.55rem;
+  letter-spacing: 0.05em;
+  transition: color 0.15s;
+}
+.node:hover .node-click-hint { color: #484f58; }
+.node.selected .node-click-hint { display: none; }
+
+.badge {
+  font-size: 0.54rem;
+  padding: 0.07rem 0.32rem;
+  border-radius: 2px;
+  letter-spacing: 0.05em;
+  font-weight: 700;
+}
+.bb { background:rgba(88,166,255,.16);  color:#58a6ff; border:1px solid rgba(88,166,255,.35); }
+.bg { background:rgba(63,185,80,.16);   color:#3fb950; border:1px solid rgba(63,185,80,.35);  }
+.by { background:rgba(210,153,34,.16);  color:#d29922; border:1px solid rgba(210,153,34,.35); }
+.bp { background:rgba(188,140,255,.16); color:#bc8cff; border:1px solid rgba(188,140,255,.35);}
+.br { background:rgba(255,123,114,.16); color:#ff7b72; border:1px solid rgba(255,123,114,.35);}
+
+.sn {
+  display:inline-flex; align-items:center; justify-content:center;
+  width:17px; height:17px; border-radius:50%;
+  background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.14);
+  font-size:0.58rem; font-weight:700; color:#5a6370; flex-shrink:0;
+}
+
+/* ── detail panel ── */
+.panel {
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  height: 0;
+  background: rgba(10, 12, 16, 0.97);
+  border-top: 1px solid #21262d;
+  z-index: 100;
+  overflow: hidden;
+  transition: height 0.32s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  backdrop-filter: blur(20px);
+}
+.panel.open { height: 52vh; min-height: 300px; }
+
+.panel-inner {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  position: relative;
+}
+
+.panel-left {
+  padding: 1.5rem 2rem 1.5rem 1.75rem;
+  border-right: 1px solid #21262d;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.panel-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.panel-stage-num {
+  font-size: 0.58rem;
+  color: #484f58;
+  letter-spacing: 0.1em;
+}
+
+.panel-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.panel-desc {
+  font-size: 0.68rem;
+  color: #8b949e;
+  line-height: 1.72;
+}
+
+.panel-bullets {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+.panel-bullets li {
+  font-size: 0.65rem;
+  color: #8b949e;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  line-height: 1.6;
+}
+
+.panel-bullets li::before {
+  content: '›';
+  color: #484f58;
+  flex-shrink: 0;
+  margin-top: 0.04rem;
+}
+
+.panel-right {
+  background: #0d1117;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.panel-term-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0.7rem 1.1rem;
+  border-bottom: 1px solid #21262d;
+  flex-shrink: 0;
+}
+.tdot { width: 10px; height: 10px; border-radius: 50%; }
+.tdot-r { background: #FF5F57; }
+.tdot-y { background: #FFBD2E; }
+.tdot-g { background: #28C840; }
+.panel-term-title { color: #484f58; font-size: 0.65rem; margin-left: 4px; letter-spacing: 0.06em; }
+
+.panel-term-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1rem 1.25rem;
+  font-size: 0.72rem;
+  line-height: 1.85;
+}
+
+.term-line { display: block; }
+
+.panel-close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.875rem;
+  background: rgba(255,255,255,.04);
+  border: 1px solid #30363d;
+  border-radius: 3px;
+  color: #484f58;
+  font-family: 'Fira Code', monospace;
+  font-size: 0.6rem;
+  padding: 0.2rem 0.45rem;
+  cursor: pointer;
+  transition: all 0.15s;
+  letter-spacing: 0.06em;
+  z-index: 10;
+}
+.panel-close:hover { color: #8b949e; border-color: #484f58; }
+
+/* ── legend ── */
+.legend {
+  position: fixed;
+  bottom: 1.2rem; right: 1.4rem;
+  background: rgba(13,17,23,.9);
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  padding: 0.6rem 0.9rem;
+  font-size: 0.6rem;
+  color: #484f58;
+  z-index: 200;
+  backdrop-filter: blur(8px);
+}
+.legend.panel-open { bottom: calc(52vh + 1.2rem); }
+.legend-title { color:#6e7681; font-weight:700; margin-bottom:0.3rem; letter-spacing:0.1em; }
+.lrow { display:flex; align-items:center; gap:0.4rem; margin-bottom:0.18rem; }
+.dot { width:7px; height:7px; border-radius:50%; }
+</style>
+</head>
+<body>
+
+<canvas id="cv"></canvas>
+
+<header>
+  <h1>ci<span class="g">/</span>cd <span class="y">·</span> next.js <span class="g">+</span> vercel</h1>
+  <p>feature branch → pull request → CI → staging → production</p>
+  <p class="hint">animated dataflow &nbsp;·&nbsp; <span>click any node to explore</span></p>
+</header>
+
+<div id="stage">
+
+  <!-- ① LOCAL DEV — center, y=40 -->
+  <div class="node env" id="n-local" style="left:490px;top:40px">
+    <div class="node-title"><span class="sn">1</span><span class="badge bb">INIT</span> Local Development</div>
+    <div class="node-body">
+      <code>git checkout -b feature/auth</code><br>
+      Branch from <code>dev</code> · never from <code>main</code><br>
+      <code>npm run dev</code> → <code>localhost:3000</code>
+    </div>
+    <div class="node-click-hint">click to explore ›</div>
+  </div>
+
+  <!-- ② COMMIT — left, y=240 -->
+  <div class="node config" id="n-commit" style="left:80px;top:240px">
+    <div class="node-title"><span class="sn">2</span><span class="badge bg">COMMIT</span> git commit</div>
+    <div class="node-body">
+      <code>git add .</code> then <code>git commit</code><br>
+      Conventional: <code>feat: · fix: · chore:</code><br>
+      Atomic commits · one change each
+    </div>
+    <div class="node-click-hint">click to explore ›</div>
+  </div>
+
+  <!-- ② PUSH — right, y=240 -->
+  <div class="node func" id="n-push" style="left:840px;top:240px">
+    <div class="node-title"><span class="sn">2</span><span class="badge by">PUSH</span> git push</div>
+    <div class="node-body">
+      <code>git push -u origin feature/auth</code><br>
+      Backs up to GitHub remote<br>
+      Triggers CI + Vercel preview build
+    </div>
+    <div class="node-click-hint">click to explore ›</div>
+  </div>
+
+  <!-- ③ PULL REQUEST — center, y=440 -->
+  <div class="node io" id="n-pr" style="left:490px;top:440px">
+    <div class="node-title"><span class="sn">3</span><span class="badge bp">PR</span> Pull Request</div>
+    <div class="node-body">
+      <code>base: dev ← feature/auth</code><br>
+      Assign reviewers · add description<br>
+      PR preview URL auto-generated
+    </div>
+    <div class="node-click-hint">click to explore ›</div>
+  </div>
+
+  <!-- ④ CI CHECKS — left, y=640 -->
+  <div class="node api" id="n-ci" style="left:80px;top:640px">
+    <div class="node-title"><span class="sn">4</span><span class="badge br">CI</span> GitHub Actions</div>
+    <div class="node-body">
+      ESLint · TypeScript · Jest · <code>next build</code><br>
+      Runs on every push / PR<br>
+      All checks must pass to merge
+    </div>
+    <div class="node-click-hint">click to explore ›</div>
+  </div>
+
+  <!-- ④ VERCEL PREVIEW — right, y=640 -->
+  <div class="node io" id="n-preview" style="left:840px;top:640px">
+    <div class="node-title"><span class="sn">4</span><span class="badge bp">PREVIEW</span> Vercel PR Preview</div>
+    <div class="node-body">
+      Auto-builds on every PR push<br>
+      <code>app-pr-47.vercel.app</code><br>
+      Ephemeral · deleted when PR closes
+    </div>
+    <div class="node-click-hint">click to explore ›</div>
+  </div>
+
+  <!-- ⑤ CODE REVIEW — center, y=840 -->
+  <div class="node func" id="n-review" style="left:490px;top:840px">
+    <div class="node-title"><span class="sn">5</span><span class="badge by">REVIEW</span> Code Review</div>
+    <div class="node-body">
+      2 approvals required to merge<br>
+      Address every comment before merge<br>
+      CI <strong>must</strong> be green — no exceptions
+    </div>
+    <div class="node-click-hint">click to explore ›</div>
+  </div>
+
+  <!-- ⑥ MERGE DEV — left, y=1060 -->
+  <div class="node config" id="n-merge-dev" style="left:80px;top:1060px">
+    <div class="node-title"><span class="sn">6</span><span class="badge bg">MERGE</span> Merge → dev</div>
+    <div class="node-body">
+      Squash and merge into <code>dev</code><br>
+      Delete feature branch after<br>
+      Auto-triggers staging deploy
+    </div>
+    <div class="node-click-hint">click to explore ›</div>
+  </div>
+
+  <!-- ⑥ MERGE MAIN — right, y=1060 (reached after QA approves staging) -->
+  <div class="node config" id="n-merge-main" style="left:840px;top:1280px">
+    <div class="node-title"><span class="sn">8</span><span class="badge bg">RELEASE</span> Merge → main</div>
+    <div class="node-body">
+      PR: <code>dev → main</code> · tag <code>v1.4.0</code><br>
+      Triggers production deploy<br>
+      Announce release to team
+    </div>
+    <div class="node-click-hint">click to explore ›</div>
+  </div>
+
+  <!-- ⑦ VERCEL STAGING — center, y=1280 -->
+  <div class="node io" id="n-staging" style="left:490px;top:1280px">
+    <div class="node-title"><span class="sn">7</span><span class="badge bp">STAGING</span> Vercel Staging</div>
+    <div class="node-body">
+      <code>staging.myapp.com</code> · persistent<br>
+      Mirrors production exactly<br>
+      QA &amp; final testing happen here
+    </div>
+    <div class="node-click-hint">click to explore ›</div>
+  </div>
+
+  <!-- ⑨ PRODUCTION — center, y=1540 -->
+  <div class="node out" id="n-prod" style="left:490px;top:1520px">
+    <div class="node-title"><span class="sn">9</span><span class="badge bg">LIVE</span> Production</div>
+    <div class="node-body">
+      <code>myapp.com</code> · 40+ global regions<br>
+      Zero-downtime deploy via Vercel<br>
+      Instant rollback from dashboard
+    </div>
+    <div class="node-click-hint">click to explore ›</div>
+  </div>
+
+</div><!-- /stage -->
+
+<!-- ── detail panel ── -->
+<div class="panel" id="panel">
+  <div class="panel-inner">
+    <div class="panel-left">
+      <div class="panel-title-row">
+        <span class="badge" id="pan-badge"></span>
+        <span class="panel-stage-num" id="pan-num"></span>
+        <span class="panel-title" id="pan-title"></span>
+      </div>
+      <p class="panel-desc" id="pan-desc"></p>
+      <ul class="panel-bullets" id="pan-bullets"></ul>
+    </div>
+    <div class="panel-right">
+      <div class="panel-term-bar">
+        <div class="tdot tdot-r"></div>
+        <div class="tdot tdot-y"></div>
+        <div class="tdot tdot-g"></div>
+        <span class="panel-term-title" id="pan-term-title">terminal</span>
+      </div>
+      <div class="panel-term-body" id="pan-term"></div>
+    </div>
+    <button class="panel-close" id="panel-close">ESC</button>
+  </div>
+</div>
+
+<!-- ── legend ── -->
+<div class="legend" id="legend">
+  <div class="legend-title">NODE TYPES</div>
+  <div class="lrow"><div class="dot" style="background:#58a6ff"></div> Init / Dev</div>
+  <div class="lrow"><div class="dot" style="background:#3fb950"></div> Merge / Output</div>
+  <div class="lrow"><div class="dot" style="background:#d29922"></div> Logic / Review</div>
+  <div class="lrow"><div class="dot" style="background:#bc8cff"></div> Vercel / PR</div>
+  <div class="lrow"><div class="dot" style="background:#ff7b72"></div> CI / External</div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════
+   CANVAS ROUTING ENGINE  (ported from collect_data_flow)
+═══════════════════════════════════════════════════════ */
+const GRID   = 40;
+const RADIUS = 14;
+const canvas = document.getElementById('cv');
+const ctx    = canvas.getContext('2d');
+let   tick   = 0;
+let   ROUTES = [];
+
+function snap(v) { return Math.round(v / GRID) * GRID; }
+
+function getEl(id) {
+  const el = document.getElementById(id);
+  if (!el) return null;
+  const r  = el.getBoundingClientRect();
+  const sx = window.scrollX, sy = window.scrollY;
+  return {
+    left: r.left+sx, top: r.top+sy,
+    right: r.right+sx, bottom: r.bottom+sy,
+    cx: r.left + r.width/2  + sx,
+    cy: r.top  + r.height/2 + sy,
+    w: r.width, h: r.height,
+  };
+}
+
+function polyLen(pts) {
+  let len = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const dx = pts[i].x - pts[i-1].x, dy = pts[i].y - pts[i-1].y;
+    len += Math.sqrt(dx*dx + dy*dy);
+  }
+  return len;
+}
+
+function polyAt(pts, t) {
+  const total  = polyLen(pts);
+  let   remain = total * Math.max(0, Math.min(1, t));
+  for (let i = 1; i < pts.length; i++) {
+    const dx = pts[i].x - pts[i-1].x, dy = pts[i].y - pts[i-1].y;
+    const seg = Math.sqrt(dx*dx + dy*dy);
+    if (remain <= seg || i === pts.length - 1) {
+      const f = seg > 0 ? remain / seg : 0;
+      return { x: pts[i-1].x + dx * f, y: pts[i-1].y + dy * f };
+    }
+    remain -= seg;
+  }
+  return pts[pts.length - 1];
+}
+
+function buildRoutes() {
+  const N = {};
+  for (const id of ['n-local','n-commit','n-push','n-pr','n-ci','n-preview','n-review','n-merge-dev','n-staging','n-merge-main','n-prod'])
+    N[id] = getEl(id);
+
+  if (!N['n-local']) return;
+
+  const local      = N['n-local'];
+  const commit     = N['n-commit'];
+  const push       = N['n-push'];
+  const pr         = N['n-pr'];
+  const ci         = N['n-ci'];
+  const preview    = N['n-preview'];
+  const review     = N['n-review'];
+  const mergedev   = N['n-merge-dev'];
+  const staging    = N['n-staging'];
+  const mergemain  = N['n-merge-main'];
+  const prod       = N['n-prod'];
+
+  // Horizontal corridor Y values (between rows, snapped)
+  const Y01  = snap((local.bottom  + commit.top)   / 2);   // local   ↔ commit/push
+  const Y12  = snap((commit.bottom + pr.top)        / 2);   // commit  ↔ pr
+  const Y23  = snap((pr.bottom     + ci.top)        / 2);   // pr      ↔ ci/preview
+  const Y34  = snap((ci.bottom     + review.top)    / 2);   // ci      ↔ review
+  const Y45  = snap((review.bottom + mergedev.top)  / 2);   // review  ↔ merge-dev
+  const Y56  = snap((mergedev.bottom + staging.top) / 2);   // merge-dev ↔ staging
+  const Y67  = snap((staging.bottom + prod.top)     / 2);   // staging ↔ prod
+
+  // Vertical corridor X values
+  const XR1  = snap(push.right   + 60);   // just right of right column   ~1120
+  const XR2  = snap(push.right   + 120);  // far right for loop-back       ~1180
+  const XL1  = snap(commit.left  - 60);   // just left of left column      ~20
+
+  ROUTES = [
+    // ①→② local → commit  (down-left)
+    { pts:[{x:local.cx,y:local.bottom},{x:local.cx,y:Y01},{x:commit.cx,y:Y01},{x:commit.cx,y:commit.top}],
+      color:'#58a6ff', label:'branch -b', speed:1.0 },
+
+    // ①→② local → push  (down-right)
+    { pts:[{x:local.cx,y:local.bottom},{x:local.cx,y:Y01},{x:push.cx,y:Y01},{x:push.cx,y:push.top}],
+      color:'#58a6ff', label:'', speed:1.0 },
+
+    // ②→③ commit → pr
+    { pts:[{x:commit.cx,y:commit.bottom},{x:commit.cx,y:Y12},{x:pr.cx-20,y:Y12},{x:pr.cx-20,y:pr.top}],
+      color:'#3fb950', label:'git commit', speed:0.95 },
+
+    // ②→③ push → pr
+    { pts:[{x:push.cx,y:push.bottom},{x:push.cx,y:Y12},{x:pr.cx+20,y:Y12},{x:pr.cx+20,y:pr.top}],
+      color:'#d29922', label:'pushed', speed:0.95 },
+
+    // ③→④ pr → ci  (left)
+    { pts:[{x:pr.cx,y:pr.bottom},{x:pr.cx,y:Y23},{x:ci.cx,y:Y23},{x:ci.cx,y:ci.top}],
+      color:'#ff7b72', label:'CI trigger', speed:0.85 },
+
+    // ③→④ pr → preview  (right)
+    { pts:[{x:pr.cx,y:pr.bottom},{x:pr.cx,y:Y23},{x:preview.cx,y:Y23},{x:preview.cx,y:preview.top}],
+      color:'#bc8cff', label:'PR build', speed:0.85 },
+
+    // ④→⑤ ci → review  (center, success path)
+    { pts:[{x:ci.cx,y:ci.bottom},{x:ci.cx,y:Y34},{x:review.cx,y:Y34},{x:review.cx,y:review.top}],
+      color:'#3fb950', label:'checks ✓', speed:0.9 },
+
+    // ④→③ ci → pr  (CI fail loop — right corridor)
+    { pts:[
+        {x:ci.right,   y:ci.cy},
+        {x:XR1,        y:ci.cy},
+        {x:XR1,        y:pr.cy},
+        {x:pr.right,   y:pr.cy}
+      ],
+      color:'#e3b341', label:'↺ CI fail → fix', speed:0.65 },
+
+    // ⑤→⑥ review → merge-dev  (left)
+    { pts:[{x:review.cx,y:review.bottom},{x:review.cx,y:Y45},{x:mergedev.cx,y:Y45},{x:mergedev.cx,y:mergedev.top}],
+      color:'#d29922', label:'2 approvals', speed:0.88 },
+
+    // ⑥→⑦ merge-dev → staging  (center)
+    { pts:[{x:mergedev.cx,y:mergedev.bottom},{x:mergedev.cx,y:Y56},{x:staging.cx,y:Y56},{x:staging.cx,y:staging.top}],
+      color:'#bc8cff', label:'auto-deploy', speed:0.85 },
+
+    // ⑦→⑧ staging → merge-main  (same row, horizontal)
+    { pts:[{x:staging.right,y:staging.cy},{x:mergemain.left,y:staging.cy}],
+      color:'#d29922', label:'QA approved', speed:0.8 },
+
+    // ⑧→⑨ merge-main → prod  (down to center)
+    { pts:[{x:mergemain.cx,y:mergemain.bottom},{x:mergemain.cx,y:Y67},{x:prod.cx,y:Y67},{x:prod.cx,y:prod.top}],
+      color:'#3fb950', label:'release', speed:0.9 },
+
+    // ⑨→① prod → local  (far right loop — next release cycle)
+    { pts:[
+        {x:prod.right,  y:prod.cy},
+        {x:XR2,         y:prod.cy},
+        {x:XR2,         y:local.cy},
+        {x:local.right, y:local.cy}
+      ],
+      color:'#e3b341', label:'↺ next release', speed:0.6 },
+  ];
+}
+
+/* ── drawing helpers ── */
+function buildPathCmds(pts, r) {
+  return () => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const prev = pts[i-1], curr = pts[i], next = pts[i+1];
+      const dx1 = curr.x - prev.x, dy1 = curr.y - prev.y;
+      const l1  = Math.sqrt(dx1*dx1 + dy1*dy1) || 1;
+      const dx2 = next.x - curr.x, dy2 = next.y - curr.y;
+      const l2  = Math.sqrt(dx2*dx2 + dy2*dy2) || 1;
+      const rr  = Math.min(r, l1/2, l2/2);
+      const bx  = curr.x - (dx1/l1)*rr, by = curr.y - (dy1/l1)*rr;
+      const ax  = curr.x + (dx2/l2)*rr, ay = curr.y + (dy2/l2)*rr;
+      ctx.lineTo(bx, by);
+      ctx.quadraticCurveTo(curr.x, curr.y, ax, ay);
+    }
+    ctx.lineTo(pts[pts.length-1].x, pts[pts.length-1].y);
+  };
+}
+
+function arrowHead(pts, color) {
+  const n = pts.length;
+  const dx = pts[n-1].x - pts[n-2].x, dy = pts[n-1].y - pts[n-2].y;
+  const a = Math.atan2(dy, dx), sz = 9;
+  const px = pts[n-1].x, py = pts[n-1].y;
+  ctx.save();
+  ctx.fillStyle   = color + 'ee';
+  ctx.shadowColor = color;
+  ctx.shadowBlur  = 10;
+  ctx.beginPath();
+  ctx.moveTo(px, py);
+  ctx.lineTo(px - sz*Math.cos(a-0.38), py - sz*Math.sin(a-0.38));
+  ctx.lineTo(px - sz*Math.cos(a+0.38), py - sz*Math.sin(a+0.38));
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawRoute(route, dashOff) {
+  const { pts, color, label } = route;
+  const draw = buildPathCmds(pts, RADIUS);
+
+  // glow layer
+  ctx.save();
+  ctx.strokeStyle = color + '2a';
+  ctx.lineWidth   = 5;
+  ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.shadowColor = color;
+  ctx.shadowBlur  = 12;
+  draw(); ctx.stroke();
+  ctx.restore();
+
+  // animated dashed line
+  ctx.save();
+  ctx.strokeStyle    = color + 'c0';
+  ctx.lineWidth      = 1.5;
+  ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.setLineDash([7, 6]);
+  ctx.lineDashOffset = -dashOff;
+  draw(); ctx.stroke();
+  ctx.restore();
+
+  // travelling dot
+  const tDot = ((dashOff % 26) / 26);
+  const dot  = polyAt(pts, tDot);
+  ctx.save();
+  ctx.fillStyle   = '#ffffff';
+  ctx.shadowColor = color;
+  ctx.shadowBlur  = 16;
+  ctx.beginPath();
+  ctx.arc(dot.x, dot.y, 2.8, 0, Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+
+  // arrowhead
+  arrowHead(pts, color);
+
+  // midpoint label
+  if (label) {
+    const mid = polyAt(pts, 0.5);
+    ctx.save();
+    ctx.font        = '600 9.5px Fira Code, monospace';
+    ctx.fillStyle   = color;
+    ctx.globalAlpha = 0.88;
+    ctx.textAlign   = 'center';
+    ctx.shadowColor = '#0a0c10';
+    ctx.shadowBlur  = 5;
+    ctx.fillText(label, mid.x, mid.y - 8);
+    ctx.restore();
+  }
+}
+
+function render() {
+  canvas.width  = Math.max(document.documentElement.scrollWidth,  1200);
+  canvas.height = Math.max(document.documentElement.scrollHeight, 1800);
+  tick += 0.08;
+  ROUTES.forEach((route, i) => {
+    const dashOff = (tick * (route.speed ?? 1) + i * 20) % 600;
+    drawRoute(route, dashOff);
+  });
+  requestAnimationFrame(render);
+}
+
+/* ═══════════════════════════════════════════════════════
+   STAGE DATA
+═══════════════════════════════════════════════════════ */
+const STAGE_DATA = {
+  'n-local': {
+    badge:'INIT', badgeClass:'bb', num:'stage 01 / 09',
+    title:'Local Development',
+    termTitle:'~ local machine',
+    desc:'Every pipeline begins on your machine. Create a feature branch off dev, start the Next.js dev server, and iterate with hot reload. The branch name determines the Vercel preview URL.',
+    bullets:[
+      'Always create branches from dev, not main — dev is the integration layer',
+      'Naming convention: feature/short-description or fix/bug-name',
+      'npm run dev gives you instant hot reload on every save',
+      'Run npm test locally before committing to avoid a red CI',
+    ],
+    term:[
+      {t:'$ git checkout dev',                              c:'#58a6ff'},
+      {t:"Already on 'dev'. Your branch is up to date.",    c:'#8b949e'},
+      {t:'$ git pull origin dev',                           c:'#58a6ff'},
+      {t:'Already up to date.',                             c:'#3fb950'},
+      {t:'$ git checkout -b feature/add-auth',             c:'#58a6ff'},
+      {t:"Switched to a new branch 'feature/add-auth'",    c:'#3fb950'},
+      {t:'',                                               c:'#8b949e'},
+      {t:'$ npm run dev',                                   c:'#58a6ff'},
+      {t:' ▲ Next.js 14.2.0',                              c:'#c9d1d9'},
+      {t:' - Local:    http://localhost:3000',              c:'#3fb950'},
+      {t:' - Network:  http://192.168.1.5:3000',           c:'#8b949e'},
+      {t:' ✓ Ready in 2.1s',                               c:'#3fb950'},
+    ]
+  },
+  'n-commit': {
+    badge:'COMMIT', badgeClass:'bg', num:'stage 02 / 09',
+    title:'git commit',
+    termTitle:'~ local machine',
+    desc:'Commit one logical change at a time. Use Conventional Commits so the message is machine-readable and human-meaningful. Great commit history is documentation.',
+    bullets:[
+      'Conventional Commits format: feat:, fix:, chore:, docs:, refactor:',
+      'Use git add -p to stage only the changes belonging to this commit',
+      'Imperative mood: "add auth" not "added auth" or "adding auth"',
+      'Link issues at the bottom: Closes #34 — auto-closes on merge',
+    ],
+    term:[
+      {t:'$ git status',                                    c:'#58a6ff'},
+      {t:'On branch feature/add-auth',                     c:'#8b949e'},
+      {t:'Changes not staged for commit:',                 c:'#8b949e'},
+      {t:'  modified:   src/app/(auth)/page.tsx',          c:'#d29922'},
+      {t:'  modified:   src/lib/auth.config.ts',           c:'#d29922'},
+      {t:'  new file:   src/components/LoginForm.tsx',     c:'#3fb950'},
+      {t:'',                                               c:'#8b949e'},
+      {t:'$ git add .',                                    c:'#58a6ff'},
+      {t:'$ git commit -m "feat(auth): add email/password login', c:'#58a6ff'},
+      {t:'> - Add LoginForm component with validation',    c:'#8b949e'},
+      {t:'> - Configure NextAuth credentials provider',   c:'#8b949e'},
+      {t:'> - Middleware for protected routes',           c:'#8b949e'},
+      {t:'> Closes #34"',                                  c:'#8b949e'},
+      {t:'',                                               c:'#8b949e'},
+      {t:'[feature/add-auth 3a7f2c1] feat(auth): add email/password login', c:'#3fb950'},
+      {t:' 3 files changed, 156 insertions(+), 12 deletions(-)', c:'#8b949e'},
+    ]
+  },
+  'n-push': {
+    badge:'PUSH', badgeClass:'by', num:'stage 02 / 09',
+    title:'git push',
+    termTitle:'~ local machine',
+    desc:'Pushing syncs your local branch to GitHub. This is your off-machine backup, makes your work visible to the team, and fires the webhook that starts CI and Vercel.',
+    bullets:[
+      'Use -u on the first push to track the remote branch',
+      'Push early and often — every push is a backup',
+      'Vercel creates an ephemeral preview URL automatically',
+      'GitHub Actions CI begins running on your branch immediately',
+    ],
+    term:[
+      {t:'$ git push -u origin feature/add-auth',          c:'#58a6ff'},
+      {t:'Enumerating objects: 12, done.',                  c:'#8b949e'},
+      {t:'Counting objects: 100% (12/12), done.',           c:'#8b949e'},
+      {t:'Delta compression using up to 8 threads',        c:'#8b949e'},
+      {t:'Writing objects: 100% (8/8), 3.42 KiB | 1.71 MiB/s', c:'#8b949e'},
+      {t:'remote: Resolving deltas: 100% (5/5), done.',    c:'#8b949e'},
+      {t:'remote:',                                         c:'#30363d'},
+      {t:'remote: Create a pull request for your branch:', c:'#8b949e'},
+      {t:'remote:   https://github.com/org/app/pull/new/feature/add-auth', c:'#bc8cff'},
+      {t:'remote:',                                         c:'#30363d'},
+      {t:'To github.com:org/nextjs-app.git',               c:'#8b949e'},
+      {t:' * [new branch]  feature/add-auth → feature/add-auth', c:'#3fb950'},
+      {t:'',                                               c:'#8b949e'},
+      {t:'⚡ Vercel: preview build triggered',              c:'#d29922'},
+      {t:'→  https://app-git-feature-add-auth-org.vercel.app', c:'#bc8cff'},
+    ]
+  },
+  'n-pr': {
+    badge:'PR', badgeClass:'bp', num:'stage 03 / 09',
+    title:'Pull Request',
+    termTitle:'github.com',
+    desc:'A PR is a structured conversation about your change. It documents what changed, why, and how to test it. It also surfaces the Vercel preview URL for easy designer and QA review.',
+    bullets:[
+      'Always target dev as the base branch — never open PRs directly to main',
+      'Write a clear description: what changed, why, and how to test it',
+      'Attach screenshots or screen recordings for any UI changes',
+      'The Vercel preview URL appears automatically in the PR checks section',
+    ],
+    term:[
+      {t:'PR #47 opened',                                   c:'#3fb950'},
+      {t:'  Title:   feat(auth): add email/password login', c:'#c9d1d9'},
+      {t:'  Base:    dev  ←  compare: feature/add-auth',   c:'#8b949e'},
+      {t:'  Files:   3 changed  +156 / -12 lines',         c:'#8b949e'},
+      {t:'  Labels:  feature, auth',                        c:'#8b949e'},
+      {t:'  Reviewers: @sarah, @mike',                      c:'#8b949e'},
+      {t:'',                                               c:'#8b949e'},
+      {t:'Checks triggered:',                               c:'#d29922'},
+      {t:'  ○ ESLint + TypeScript      ... running',       c:'#8b949e'},
+      {t:'  ○ Jest unit tests          ... running',       c:'#8b949e'},
+      {t:'  ○ next build               ... running',       c:'#8b949e'},
+      {t:'  ○ Vercel Preview Build     ... building',      c:'#8b949e'},
+      {t:'',                                               c:'#8b949e'},
+      {t:'Preview: https://app-pr-47-org.vercel.app',       c:'#bc8cff'},
+      {t:'Status:  Awaiting CI and review...',              c:'#d29922'},
+    ]
+  },
+  'n-ci': {
+    badge:'CI', badgeClass:'br', num:'stage 04 / 09',
+    title:'GitHub Actions CI',
+    termTitle:'GitHub Actions',
+    desc:'GitHub Actions runs your full quality suite automatically on every push. Every check must pass before the PR can be merged. One failure blocks the whole merge — this is intentional.',
+    bullets:[
+      'ESLint catches code style issues before reviewers see them',
+      'TypeScript compiler catches type errors that could reach production',
+      'Jest runs all unit tests to catch regressions from your change',
+      'next build ensures the production build compiles — not just dev mode',
+    ],
+    term:[
+      {t:'CI Pipeline · PR #47 · feature/add-auth',        c:'#c9d1d9'},
+      {t:'────────────────────────────────────────',        c:'#21262d'},
+      {t:'✓ actions/checkout@v4              0.8s',        c:'#3fb950'},
+      {t:'✓ actions/setup-node@v4            4.2s',        c:'#3fb950'},
+      {t:'✓ npm ci                          22.1s',        c:'#3fb950'},
+      {t:'✓ ESLint                           2.8s   0 warnings', c:'#3fb950'},
+      {t:'✓ TypeScript (tsc)                 5.1s   0 errors',   c:'#3fb950'},
+      {t:'✓ Jest (54 tests)                 12.4s   all passed', c:'#3fb950'},
+      {t:'✓ next build                      28.7s',        c:'#3fb950'},
+      {t:'  Route (app)              Size    First Load',  c:'#8b949e'},
+      {t:'  ○ /                      142 kB  248 kB',      c:'#8b949e'},
+      {t:'  ○ /auth/login (new)       56 kB  162 kB',      c:'#3fb950'},
+      {t:'────────────────────────────────────────',        c:'#21262d'},
+      {t:'All 6 checks passed ✓  — merge enabled',         c:'#3fb950'},
+    ]
+  },
+  'n-preview': {
+    badge:'PREVIEW', badgeClass:'bp', num:'stage 04 / 09',
+    title:'Vercel PR Preview',
+    termTitle:'vercel.com — preview',
+    desc:'Vercel automatically builds and deploys a preview URL for every PR. The URL is unique per PR and updates on every push. Share it with designers, PMs, and QA without any manual steps.',
+    bullets:[
+      'Every push to the PR branch triggers a new preview build',
+      'Preview URL format: app-pr-{number}-{org}.vercel.app',
+      'Same environment variables as production — tests are real',
+      'Automatically deleted when the PR is closed or merged',
+    ],
+    term:[
+      {t:'▲ Vercel  ·  Deploying PR #47 preview',          c:'#c9d1d9'},
+      {t:'─────────────────────────────────────',           c:'#21262d'},
+      {t:'● Source: feature/add-auth @ 3a7f2c1',           c:'#8b949e'},
+      {t:'✓ Installing dependencies        11.8s',          c:'#3fb950'},
+      {t:'✓ Building with Next.js 14.2.0   21.3s',         c:'#3fb950'},
+      {t:'✓ Generating static pages         3.2s',          c:'#3fb950'},
+      {t:'✓ Uploading build output          4.7s',          c:'#3fb950'},
+      {t:'─────────────────────────────────────',           c:'#21262d'},
+      {t:'● Status:  ✓ READY',                              c:'#3fb950'},
+      {t:'● URL:     https://app-pr-47-org.vercel.app',     c:'#bc8cff'},
+      {t:'',                                               c:'#8b949e'},
+      {t:'→ URL posted to PR #47 checks ✓',                 c:'#3fb950'},
+      {t:'→ Share with team for review',                    c:'#d29922'},
+    ]
+  },
+  'n-review': {
+    badge:'REVIEW', badgeClass:'by', num:'stage 05 / 09',
+    title:'Code Review',
+    termTitle:'github.com — PR #47',
+    desc:'Teammates read your code, catch issues that automated tools miss, and share domain knowledge. Reviews maintain collective code ownership and make the whole team smarter.',
+    bullets:[
+      'Address every comment — even "not now" needs an explicit reply',
+      'Understand each suggestion before implementing it',
+      'Request a re-review after making changes',
+      'Two approvals unlock the merge button',
+    ],
+    term:[
+      {t:'Review by @sarah (tech lead)',                    c:'#c9d1d9'},
+      {t:'──────────────────────────────────────',          c:'#21262d'},
+      {t:'src/lib/auth.config.ts : line 23',               c:'#d29922'},
+      {t:'  Add rate limiting to prevent brute force:',    c:'#8b949e'},
+      {t:'  import { Ratelimit } from "@upstash/ratelimit"', c:'#e3b341'},
+      {t:'  → Fixed and pushed ✓',                         c:'#3fb950'},
+      {t:'',                                               c:'#8b949e'},
+      {t:'src/components/LoginForm.tsx : line 67',         c:'#d29922'},
+      {t:'  Nice loading state handling 👍',               c:'#3fb950'},
+      {t:'',                                               c:'#8b949e'},
+      {t:'@sarah  ✓ Approved',                             c:'#3fb950'},
+      {t:'@mike   ✓ Approved',                             c:'#3fb950'},
+      {t:'──────────────────────────────────────',          c:'#21262d'},
+      {t:'2 / 2 approvals  ·  all checks green',           c:'#3fb950'},
+      {t:'→ Merge enabled ✓',                              c:'#3fb950'},
+    ]
+  },
+  'n-merge-dev': {
+    badge:'MERGE', badgeClass:'bg', num:'stage 06 / 09',
+    title:'Merge → dev',
+    termTitle:'github.com',
+    desc:'With two approvals and a green CI, merge the PR into dev. Use Squash and Merge for a clean linear history. This immediately triggers Vercel to deploy the staging environment.',
+    bullets:[
+      'Squash and Merge collapses all commits into one clean entry on dev',
+      'Delete the feature branch after merge — keeps the remote clean',
+      'Vercel staging deployment starts within seconds of merge',
+      'Notify QA that the feature is ready for testing on staging',
+    ],
+    term:[
+      {t:'Merging PR #47 into dev',                        c:'#8b949e'},
+      {t:'Method: Squash and merge',                        c:'#8b949e'},
+      {t:'',                                               c:'#8b949e'},
+      {t:'[dev 7e3a21b] feat(auth): add email/password login (#47)', c:'#3fb950'},
+      {t:'  Co-authored-by: sarah@team.com',               c:'#8b949e'},
+      {t:'  3 files changed, 156 insertions(+), 12 deletions(-)', c:'#8b949e'},
+      {t:'',                                               c:'#8b949e'},
+      {t:'✓ Branch feature/add-auth deleted',              c:'#3fb950'},
+      {t:'✓ PR #47 closed and merged',                     c:'#3fb950'},
+      {t:'',                                               c:'#8b949e'},
+      {t:'▲ Vercel: build triggered (dev branch)',          c:'#d29922'},
+      {t:'→ Deploying staging.myapp.com...',                c:'#bc8cff'},
+    ]
+  },
+  'n-staging': {
+    badge:'STAGING', badgeClass:'bp', num:'stage 07 / 09',
+    title:'Vercel Staging',
+    termTitle:'vercel.com — staging',
+    desc:'Vercel builds the dev branch and deploys to your persistent staging URL. This environment is identical to production. QA validates every feature here before it can reach real users.',
+    bullets:[
+      'staging.myapp.com is a persistent URL — bookmark it for the team',
+      'Every merge to dev triggers a fresh staging deployment',
+      'Uses the same environment variables and infrastructure as production',
+      'Mobile testing, cross-browser checks, and QA sign-off happen here',
+    ],
+    term:[
+      {t:'▲ Vercel  ·  Deploying dev → staging.myapp.com', c:'#c9d1d9'},
+      {t:'──────────────────────────────────────',          c:'#21262d'},
+      {t:'● Source: dev @ 7e3a21b',                         c:'#8b949e'},
+      {t:'✓ Installing dependencies        11.8s',          c:'#3fb950'},
+      {t:'✓ Building with Next.js 14.2.0   21.3s',         c:'#3fb950'},
+      {t:'✓ Generating 24 static pages      3.2s',          c:'#3fb950'},
+      {t:'✓ Uploading build output          4.7s',          c:'#3fb950'},
+      {t:'✓ Assigning custom domain         0.9s',          c:'#3fb950'},
+      {t:'──────────────────────────────────────',          c:'#21262d'},
+      {t:'● Status:  ✓ READY',                              c:'#3fb950'},
+      {t:'● URL:     https://staging.myapp.com',            c:'#bc8cff'},
+      {t:'',                                               c:'#8b949e'},
+      {t:'QA: login flow ✓ · session ✓ · protected routes ✓', c:'#3fb950'},
+      {t:'→ Approved for production ✓',                     c:'#3fb950'},
+    ]
+  },
+  'n-merge-main': {
+    badge:'RELEASE', badgeClass:'bg', num:'stage 08 / 09',
+    title:'Merge → main',
+    termTitle:'~ release process',
+    desc:'After QA signs off on staging, create a PR from dev to main. This is a production release. Tag it with a semantic version. The whole team should know it\'s shipping.',
+    bullets:[
+      'Open a release PR: dev → main with a title like "release: v1.4.0"',
+      'Tag the release commit for future reference and rollback: git tag v1.4.0',
+      'Update CHANGELOG.md listing every feature and fix in this release',
+      'Announce in team Slack before and after — real users will be affected',
+    ],
+    term:[
+      {t:'# Release v1.4.0',                               c:'#d29922'},
+      {t:'',                                               c:'#8b949e'},
+      {t:'# Opening PR: dev → main',                       c:'#8b949e'},
+      {t:'  feat(auth): add email/password login (#47)',    c:'#3fb950'},
+      {t:'  fix(ui): resolve mobile nav overlap (#46)',     c:'#3fb950'},
+      {t:'  chore(deps): upgrade Next.js to 14.2.5 (#45)', c:'#8b949e'},
+      {t:'',                                               c:'#8b949e'},
+      {t:'[main 9f3d2e1] release: v1.4.0',                 c:'#3fb950'},
+      {t:'$ git tag v1.4.0',                               c:'#58a6ff'},
+      {t:'$ git push origin main --tags',                  c:'#58a6ff'},
+      {t:'',                                               c:'#8b949e'},
+      {t:'✓ Tag v1.4.0 created',                           c:'#3fb950'},
+      {t:'⚡ Vercel: production build triggered...',        c:'#d29922'},
+    ]
+  },
+  'n-prod': {
+    badge:'LIVE', badgeClass:'bg', num:'stage 09 / 09',
+    title:'Production',
+    termTitle:'vercel.com — production',
+    desc:'Vercel deploys to 40+ global edge nodes. Users worldwide get the update served from the closest CDN node. Zero downtime — the new build goes live atomically. Instant rollback available.',
+    bullets:[
+      'Vercel serves from 40+ global Points of Presence via edge network',
+      'Zero-downtime deployment — old build serves until new build is ready',
+      'One-click rollback in the Vercel dashboard if anything goes wrong',
+      'Every production deployment gets a permanent immutable URL',
+    ],
+    term:[
+      {t:'▲ Vercel  ·  Deploying main → production',       c:'#c9d1d9'},
+      {t:'─────────────────────────────────────────',       c:'#21262d'},
+      {t:'● Source: main @ 9f3d2e1 (v1.4.0)',              c:'#8b949e'},
+      {t:'✓ Installing dependencies        10.9s',          c:'#3fb950'},
+      {t:'✓ Building with Next.js 14.2.0   19.7s',         c:'#3fb950'},
+      {t:'✓ Generating 24 static pages      2.8s',          c:'#3fb950'},
+      {t:'✓ Optimizing images               1.4s',          c:'#3fb950'},
+      {t:'✓ Uploading to edge network       3.1s',          c:'#3fb950'},
+      {t:'✓ Propagating to 40 regions       2.4s',          c:'#3fb950'},
+      {t:'─────────────────────────────────────────',       c:'#21262d'},
+      {t:'● Status:  ✓ PRODUCTION LIVE',                    c:'#3fb950'},
+      {t:'● URL:     https://myapp.com',                    c:'#bc8cff'},
+      {t:'● Regions: Global (40 PoPs)',                     c:'#8b949e'},
+      {t:'● Deploy:  dpl_KjN9wXq2...',                      c:'#8b949e'},
+      {t:'',                                               c:'#8b949e'},
+      {t:'🎉 v1.4.0 is live for all users!',               c:'#3fb950'},
+    ]
+  },
+};
+
+/* ═══════════════════════════════════════════════════════
+   PANEL INTERACTION
+═══════════════════════════════════════════════════════ */
+let currentNode = null;
+let termTimer   = null;
+
+function openPanel(nodeId) {
+  const data = STAGE_DATA[nodeId];
+  if (!data) return;
+
+  // Clear previous selection
+  if (currentNode) {
+    document.getElementById(currentNode)?.classList.remove('selected');
+  }
+  currentNode = nodeId;
+  document.getElementById(nodeId)?.classList.add('selected');
+
+  // Fill header
+  const badge = document.getElementById('pan-badge');
+  badge.textContent  = data.badge;
+  badge.className    = 'badge ' + data.badgeClass;
+  document.getElementById('pan-num').textContent   = data.num;
+  document.getElementById('pan-title').textContent = data.title;
+  document.getElementById('pan-desc').textContent  = data.desc;
+  document.getElementById('pan-term-title').textContent = data.termTitle;
+
+  // Fill bullets
+  const bul = document.getElementById('pan-bullets');
+  bul.innerHTML = '';
+  data.bullets.forEach(b => {
+    const li = document.createElement('li');
+    li.textContent = b;
+    bul.appendChild(li);
+  });
+
+  // Open panel
+  const panel = document.getElementById('panel');
+  panel.classList.add('open');
+  document.getElementById('legend').classList.add('panel-open');
+
+  // Animate terminal
+  clearTimeout(termTimer);
+  const term = document.getElementById('pan-term');
+  term.innerHTML = '';
+  data.term.forEach((line, i) => {
+    termTimer = setTimeout(() => {
+      const span = document.createElement('span');
+      span.className   = 'term-line';
+      span.style.color = line.c;
+      span.textContent = line.t;
+      span.style.opacity = '0';
+      term.appendChild(span);
+      requestAnimationFrame(() => {
+        span.style.transition = 'opacity 0.12s ease';
+        span.style.opacity    = '1';
+      });
+      term.scrollTop = term.scrollHeight;
+    }, i * 75);
+  });
+}
+
+function closePanel() {
+  document.getElementById('panel').classList.remove('open');
+  document.getElementById('legend').classList.remove('panel-open');
+  if (currentNode) {
+    document.getElementById(currentNode)?.classList.remove('selected');
+    currentNode = null;
+  }
+  clearTimeout(termTimer);
+}
+
+/* ═══════════════════════════════════════════════════════
+   INIT
+═══════════════════════════════════════════════════════ */
+window.addEventListener('load', () => {
+  // Attach node click handlers
+  Object.keys(STAGE_DATA).forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('click', () => openPanel(id));
+  });
+
+  document.getElementById('panel-close').addEventListener('click', closePanel);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closePanel(); });
+
+  buildRoutes();
+  render();
+});
+
+window.addEventListener('resize', buildRoutes);
+</script>
+</body>
+</html>
